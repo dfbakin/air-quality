@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airquality"
+version = "0.1.0"
+description = "Hourly PM2.5 forecasts for European cities"
+requires-python = ">=3.12"
+dynamic = ["dependencies"]
+
+[project.scripts]
+airquality = "airquality.cli:main"
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

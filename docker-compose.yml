@@ -1,0 +1,76 @@
+name: airquality
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://airquality:airquality@postgres:5432/airquality
+  MODELS_DIR: /opt/models
+  HISTORY_DAYS: ${HISTORY_DAYS:-730}
+  OMP_NUM_THREADS: 4
+
+services:
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_USER: airquality
+      POSTGRES_PASSWORD: airquality
+      POSTGRES_DB: airquality
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "airquality", "-d", "airquality"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  bootstrap:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    command: airquality bootstrap
+    environment: *app-env
+    volumes:
+      - models:/opt/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    command: airflow standalone
+    environment:
+      <<: *app-env
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - models:/opt/models
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+    command: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true --browser.gatherUsageStats false --client.toolbarMode minimal
+    environment: *app-env
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  models:
